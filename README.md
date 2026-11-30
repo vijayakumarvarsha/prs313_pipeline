@@ -1,6 +1,15 @@
 # PRS313 Pipeline
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A parameterized pipeline for computing the 313-variant breast cancer polygenic risk score (PRS313; Mavaddat et al., 2019 / [PGS000004](https://www.pgscatalog.org/score/PGS000004/)) on GRCh38 from 1000 Genomes self-imputed genotype dosages, designed for SLURM HPC environments. Also includes an optional workflow for computing and comparing ancestry-specific genome-wide polygenic scores.
+
+## Highlights
+
+- **Dosage-based duplicate/allele resolution**: `resolve_duplicate_variants.R` disambiguates multi-record or padded-indel VCF positions by computing allele frequency directly from `FORMAT:DS` dosages and comparing it against the published effect-allele frequency, flagging true ties (within 0.05) for manual review instead of guessing.
+- **Zero-dependency R**: every `.R` script uses base R only (no CRAN packages), including its own hand-rolled `--flag value` CLI arg parser, so the pipeline runs unmodified on any HPC login node.
+- **External-tool orchestration**: coordinates `bcftools`, `plink2`, `7z`, and SLURM array jobs across a multi-stage extract → resolve → score → surrogate-substitute workflow, with resource tiers scaled to cohort size.
+- **Tested**: `tests/` carries synthetic-fixture integration tests for the three pure-logic scoring/joining scripts (duplicate resolution, ancestry-score summation, and the final comparison table), runnable with base R only — see [Testing](#testing).
 
 ## Directory Structure
 
@@ -33,8 +42,19 @@ prs313_pipeline/
 │   ├── PRS313_reconstruction_report.pdf
 │   └── ancestry_specific_pgs_sources.md   # Documentation for PGS005349 (Asian) & PGS005379 (African)
 ├── retired_topmed_lineage/                # Archived TopMed BGEN extraction scripts (not active)
+├── tests/                                 # Synthetic-fixture tests for the pure-logic R scripts
 └── README.md
 ```
+
+`results/` holds individual-level sample scores and is gitignored -- it's not part of the published repo.
+
+## Testing
+
+```bash
+Rscript tests/testthat_free_runner.R
+```
+
+Runs synthetic-fixture integration tests (no real sample data, no external binaries) against `resolve_duplicate_variants.R`, `sum_ancestry_scores.R`, and `build_comparison_table.R`. The shell scripts that call `bcftools`/`plink2`/SLURM aren't covered here; validate those with the "test chromosome 1 first" step in the scoring workflow below.
 
 ## Requirements
 
