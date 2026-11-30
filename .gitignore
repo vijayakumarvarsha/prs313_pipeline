@@ -1,0 +1,15 @@
+.DS_Store
+.Rhistory
+.helmholtz_zip_password
+
+# Individual-level sample data -- not for the public repo
+results/
+reference/keep_lists/
+
+# Generated reference files (reproducible via scripts/fetch_pgs_weights.sh +
+# scripts/build_weights_and_ranges.R; not committed since they're derived from the
+# public PGS000004 download)
+reference/PGS000004_hmPOS_GRCh38.txt.gz
+reference/PRS313_weights_GRCh38.csv
+reference/PRS313_weights_with_surrogates.csv
+reference/PRS313_ranges_with_surrogates.txt
