@@ -5,7 +5,14 @@
 #
 # Parameterize per run with --export, do not hardcode a cohort's paths into this file:
 #   sbatch --array=1-22 \
-#     --export=ALL,BASE=/scratch/users/k26145364/varsha_analysis,DIR=/scratch/users/k26145364/varsha_analysis/self_imputed_joe_full \
+#     --export=ALL,BASE=/path/to/prs313_pipeline,DIR=/path/to/cohort_dir \
+#     scripts/run_extract.sbatch
+#
+# To also extract the 17 LD-proxy surrogate positions (optional; requires your own
+# surrogate lookup file to have already been built into reference/PRS313_ranges_with_surrogates.txt
+# via build_weights_and_ranges.R --lookup ...), add WITH_SURROGATES=true to --export:
+#   sbatch --array=1-22 \
+#     --export=ALL,BASE=...,DIR=...,WITH_SURROGATES=true \
 #     scripts/run_extract.sbatch
 #
 # Test ONE chromosome first:
@@ -37,7 +44,12 @@ set -euo pipefail
 
 BASE=${BASE:?set BASE (--export=ALL,BASE=...) to this pipeline HPC base directory}
 DIR=${DIR:?set DIR (--export=ALL,DIR=...) to the Helmholtz download folder for this cohort}
-RANGES=${RANGES:-$BASE/reference/PRS313_ranges_with_surrogates.txt}
+WITH_SURROGATES=${WITH_SURROGATES:-false}
+if [[ "$WITH_SURROGATES" == "true" ]]; then
+  RANGES=${RANGES:-$BASE/reference/PRS313_ranges_with_surrogates.txt}
+else
+  RANGES=${RANGES:-$BASE/reference/PRS313_ranges_GRCh38.txt}
+fi
 ZIPPASS_FILE=${ZIPPASS_FILE:-$DIR/.helmholtz_zip_password}
 
 CHR_LIST=(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22)
@@ -48,7 +60,7 @@ echo "job started: $(date), chr=$CHR, host=$(hostname)"
 module load bcftools 2>&1
 module load p7zip 2>&1
 
-BASE="$BASE" DIR="$DIR" RANGES="$RANGES" ZIPPASS_FILE="$ZIPPASS_FILE" \
+BASE="$BASE" DIR="$DIR" WITH_SURROGATES="$WITH_SURROGATES" RANGES="$RANGES" ZIPPASS_FILE="$ZIPPASS_FILE" \
   bash "$BASE/scripts/extract_chr.sh" "$CHR"
 status=$?
 

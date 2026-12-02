@@ -1,18 +1,30 @@
 #!/usr/bin/env Rscript
 # Derive PRS313 GRCh38 weights and extraction ranges from:
 #   1. The raw harmonized PGS Catalog scoring file for PGS000004 (downloaded by fetch_pgs_weights.sh).
-#   2. reference/joe_topmed_lookup.tsv (313-row lookup recording TopMed presence and 17 LD-proxy
-#      surrogate SNPs with their own allele frequencies).
+#   2. [OPTIONAL, --lookup] A 313-row lookup recording TopMed presence and up to 17 LD-proxy
+#      surrogate SNPs with their own allele frequencies. This is an internally-curated file,
+#      not included in the public repo (see .gitignore) -- supply your own copy, at any
+#      path, to use this feature. See "Optional: LD-Proxy Surrogates" in README.md for the
+#      expected columns.
 #
-# Outputs written to --out-dir:
+# Outputs written to --out-dir (always):
 #   - PRS313_weights_GRCh38.csv            (313 rows)
+#   - PRS313_ranges_GRCh38.txt             (313 tab-separated rows: chr, start, end for bcftools -R)
+#
+# Outputs written to --out-dir (only when --lookup is supplied):
 #   - PRS313_weights_with_surrogates.csv   (330 rows: 313 + 17 surrogates)
 #   - PRS313_ranges_with_surrogates.txt    (330 tab-separated rows: chr, start, end for bcftools -R)
 #
 # Usage:
+#   # plain 313-position weights/ranges only (no surrogate dependency):
 #   Rscript scripts/build_weights_and_ranges.R \
 #     --raw-pgs reference/PGS000004_hmPOS_GRCh38.txt.gz \
-#     --lookup reference/joe_topmed_lookup.tsv \
+#     --out-dir reference
+#
+#   # also generate the surrogate-inclusive files, if you have your own lookup file:
+#   Rscript scripts/build_weights_and_ranges.R \
+#     --raw-pgs reference/PGS000004_hmPOS_GRCh38.txt.gz \
+#     --lookup /path/to/your_surrogate_lookup.tsv \
 #     --out-dir reference
 
 options(scipen = 999)
@@ -47,7 +59,7 @@ parse_args <- function(args) {
     else stop("Unknown argument: --", key, call. = FALSE)
     i <- i + 1L
   }
-  for (nm in c("raw_pgs", "lookup", "out_dir")) {
+  for (nm in c("raw_pgs", "out_dir")) {
     if (is.null(opts[[nm]]) || !nzchar(opts[[nm]])) {
       stop("Missing required argument --", gsub("_", "-", nm), call. = FALSE)
     }
@@ -82,6 +94,13 @@ read_raw_pgs <- function(path) {
 classify_variants <- function(effect_allele, other_allele) {
   is_snp <- nchar(effect_allele) == 1L & nchar(other_allele) == 1L
   variant_type <- ifelse(is_snp, "SNP", "indel")
+  # ambiguous_AT_CG is informational metadata only -- nothing in this pipeline filters or
+  # resolves on it. Allele identity for self-imputed scoring is instead resolved
+  # unambiguously by matching VCF REF/ALT directly against {effect_allele, other_allele}
+  # (resolve_duplicate_variants.R), which is correct regardless of AT/CG status since
+  # there's no cross-platform strand-flip risk within one self-imputed cohort. It's kept
+  # here for analysts who later harmonize these weights against a different, externally
+  # genotyped or separately imputed dataset, where strand ambiguity is a real concern.
   ambiguous <- ifelse(
     (effect_allele == "A" & other_allele == "T") |
       (effect_allele == "T" & other_allele == "A") |
@@ -146,8 +165,8 @@ build_surrogate_rows <- function(plain_df, lookup_path) {
     if (!nzchar(surr_freq)) {
       stop(
         sprintf(
-          "STOP: no surrogate_effect_allele_freq recorded for %s -- add it to reference/joe_topmed_lookup.tsv before proceeding, do not substitute the original position's frequency",
-          surrogate_str
+          "STOP: no surrogate_effect_allele_freq recorded for %s -- add it to %s before proceeding, do not substitute the original position's frequency",
+          surrogate_str, lookup_path
         ),
         call. = FALSE
       )
@@ -214,12 +233,21 @@ main <- function() {
   write_weights_csv(plain_df, plain_path)
   cat(sprintf("wrote %s (%d rows)\n", plain_path, nrow(plain_df)))
 
+  plain_ranges_path <- file.path(opts$out_dir, "PRS313_ranges_GRCh38.txt")
+  write_ranges(plain_df, plain_ranges_path)
+  cat(sprintf("wrote %s (%d rows)\n", plain_ranges_path, nrow(plain_df)))
+
+  if (is.null(opts$lookup) || !nzchar(opts$lookup)) {
+    cat("no --lookup supplied -- skipping surrogate-inclusive weights/ranges (pass --lookup to enable)\n")
+    return(invisible(NULL))
+  }
+
   surr_df <- build_surrogate_rows(plain_df, opts$lookup)
   if (nrow(surr_df) != 17L) {
     stop(
       sprintf(
-        "STOP: expected 17 surrogate rows from the lookup table, got %d -- check reference/joe_topmed_lookup.tsv",
-        nrow(surr_df)
+        "STOP: expected 17 surrogate rows from the lookup table, got %d -- check %s",
+        nrow(surr_df), opts$lookup
       ),
       call. = FALSE
     )

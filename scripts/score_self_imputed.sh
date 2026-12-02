@@ -8,7 +8,7 @@
 # module load plink2/2.00a5.10-gcc-13.2.0   (adjust version if needed)
 #
 # Settings (env vars):
-#   BASE      this pipeline's base directory on HPC (default below; override per-run)
+#   BASE      this pipeline's base directory on HPC (required; no default)
 #   DIR       the cohort's working directory (same DIR used for run_extract.sbatch) --
 #             must contain DIR/extracted/extract_chr{1..22}.vcf.gz
 #   WEIGHTS   PRS313 weights CSV. Defaults to this pipeline's own
@@ -27,7 +27,7 @@
 #                                  THIS cohort's run. Produced by resolve_duplicate_variants.R.
 
 set -euo pipefail
-BASE=${BASE:-/scratch/users/k26145364/varsha_analysis}
+BASE=${BASE:?set BASE to the pipeline base directory}
 DIR=${DIR:?set DIR to the cohort working directory}
 WEIGHTS=${WEIGHTS:-$BASE/reference/PRS313_weights_GRCh38.csv}
 OUT="$DIR/extracted"

@@ -1,27 +1,37 @@
 #!/usr/bin/env bash
-# Extract the PRS313 (surrogate-inclusive) positions for ONE chromosome from a
-# Helmholtz-imputed dose VCF. Called per chromosome by run_extract.sbatch's array, or
-# directly for a one-off test (sbatch --array=1 ... first, before the full array).
+# Extract the PRS313 positions for ONE chromosome from a Helmholtz-imputed dose VCF.
+# Called per chromosome by run_extract.sbatch's array, or directly for a one-off test
+# (sbatch --array=1 ... first, before the full array).
 #
 # Needs 7z (p7zip) to open the zip: Info-ZIP's `unzip` cannot decrypt AES-256 zips.
 #
 # Settings (env vars):
-#   BASE           this pipeline's base directory on HPC (default below; override per-run,
-#                  never hardcode a different value into this script)
-#   DIR            folder with chr_N.zip + results.md5 (the Helmholtz download)
-#   RANGES         ranges file (chr, start, end; 1-based; plain chromosome numbers).
-#                  Defaults to this pipeline's own reference/PRS313_ranges_with_surrogates.txt
-#                  -- always the surrogate-inclusive ranges; there is no plain-313 variant
-#                  in this pipeline.
-#   ZIPPASS_FILE   file containing ONLY the zip password, chmod 600, no trailing newline
+#   BASE             this pipeline's base directory on HPC (required; no default --
+#                    never hardcode a personal path into this script)
+#   DIR              folder with chr_N.zip + results.md5 (the Helmholtz download)
+#   WITH_SURROGATES  true/false (default false). When true, extract the 17 extra LD-proxy
+#                    surrogate positions alongside the 313 PRS313 positions, so that
+#                    add_surrogates.sh has genotype records to pull from later. Requires
+#                    reference/PRS313_ranges_with_surrogates.txt to have been generated
+#                    (build_weights_and_ranges.R --lookup ...). Leave false if you don't
+#                    have a surrogate lookup file -- the pipeline runs fully without it.
+#   RANGES           ranges file (chr, start, end; 1-based; plain chromosome numbers).
+#                    Defaults to reference/PRS313_ranges_with_surrogates.txt if
+#                    WITH_SURROGATES=true, else reference/PRS313_ranges_GRCh38.txt.
+#   ZIPPASS_FILE     file containing ONLY the zip password, chmod 600, no trailing newline
 
 set -euo pipefail
 umask 077
 
 CHR=${1:?usage: extract_chr.sh <chromosome number, e.g. 1>}
-BASE=${BASE:-/scratch/users/k26145364/varsha_analysis}
+BASE=${BASE:?set BASE to the pipeline base directory}
 DIR=${DIR:-$BASE/self_imputed_run_helmholtz}
-RANGES=${RANGES:-$BASE/reference/PRS313_ranges_with_surrogates.txt}
+WITH_SURROGATES=${WITH_SURROGATES:-false}
+if [[ "$WITH_SURROGATES" == "true" ]]; then
+  RANGES=${RANGES:-$BASE/reference/PRS313_ranges_with_surrogates.txt}
+else
+  RANGES=${RANGES:-$BASE/reference/PRS313_ranges_GRCh38.txt}
+fi
 ZIPPASS_FILE=${ZIPPASS_FILE:-$BASE/.helmholtz_zip_password}
 OUT="$DIR/extracted"
 WORK="$DIR/work_chr$CHR"
@@ -44,7 +54,7 @@ echo "chr$CHR: extracting dose VCF from zip..."
 echo "chr$CHR: indexing..."
 bcftools index -t "chr$CHR.dose.vcf.gz"
 
-echo "chr$CHR: subsetting to the PRS313 (surrogate-inclusive) positions..."
+echo "chr$CHR: subsetting to the PRS313 positions (WITH_SURROGATES=$WITH_SURROGATES)..."
 # RANGES uses plain chromosome numbers (1, 2, ...) but the dose VCF is chr-prefixed
 # (chr1, chr2, ... -- confirmed hg38 output). Filter with a chr-prefixed copy of RANGES
 # against the already-indexed dose VCF directly, THEN rename the (small) result back to

@@ -3,7 +3,7 @@
 # non-interactively, after run_extract.sbatch has finished all 22 chromosomes.
 #
 # Parameterize per run with --export, do not hardcode a cohort's paths into this file:
-#   sbatch --export=ALL,BASE=/scratch/users/k26145364/varsha_analysis,DIR=/scratch/users/k26145364/varsha_analysis/self_imputed_joe_full \
+#   sbatch --export=ALL,BASE=/path/to/prs313_pipeline,DIR=/path/to/cohort_dir \
 #     --partition=interruptible_cpu scripts/run_score.sbatch
 #
 # SLURM size tiers (starting points -- refine after the first real GLACIER run):

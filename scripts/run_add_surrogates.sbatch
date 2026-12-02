@@ -3,8 +3,11 @@
 # non-interactively, after run_score.sbatch has completed and produced
 # $DIR/extracted/unmatched_weights.csv + $DIR/extracted/resolved.vcf.gz.
 #
+# This step is OPTIONAL and requires your own surrogate lookup file (LOOKUP) -- see
+# "Optional: LD-Proxy Surrogates" in README.md. No default path is assumed.
+#
 # Parameterize per run with --export, do not hardcode a cohort's paths into this file:
-#   sbatch --export=ALL,BASE=/scratch/users/k26145364/varsha_analysis,DIR=/scratch/users/k26145364/varsha_analysis/self_imputed_joe_full \
+#   sbatch --export=ALL,BASE=/path/to/prs313_pipeline,DIR=/path/to/cohort_dir,LOOKUP=/path/to/your_lookup.tsv \
 #     --partition=interruptible_cpu scripts/run_add_surrogates.sbatch
 #
 # SLURM size tiers (starting points -- refine after the first real GLACIER run):
@@ -27,7 +30,7 @@ set -euo pipefail
 
 BASE=${BASE:?set BASE (--export=ALL,BASE=...) to this pipeline HPC base directory}
 DIR=${DIR:?set DIR (--export=ALL,DIR=...) to the cohort working directory}
-LOOKUP=${LOOKUP:-$BASE/reference/joe_topmed_lookup.tsv}
+LOOKUP=${LOOKUP:?set LOOKUP (--export=ALL,LOOKUP=...) to the path of your surrogate lookup file}
 WEIGHTS_SURR=${WEIGHTS_SURR:-$BASE/reference/PRS313_weights_with_surrogates.csv}
 
 echo "job started: $(date), host=$(hostname)"

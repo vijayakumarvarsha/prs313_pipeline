@@ -8,16 +8,16 @@ A parameterized pipeline for computing the 313-variant breast cancer polygenic r
 
 - **Dosage-based duplicate/allele resolution**: `resolve_duplicate_variants.R` disambiguates multi-record or padded-indel VCF positions by computing allele frequency directly from `FORMAT:DS` dosages and comparing it against the published effect-allele frequency, flagging true ties (within 0.05) for manual review instead of guessing.
 - **Zero-dependency R**: every `.R` script uses base R only (no CRAN packages), including its own hand-rolled `--flag value` CLI arg parser, so the pipeline runs unmodified on any HPC login node.
-- **External-tool orchestration**: coordinates `bcftools`, `plink2`, `7z`, and SLURM array jobs across a multi-stage extract → resolve → score → surrogate-substitute workflow, with resource tiers scaled to cohort size.
+- **External-tool orchestration**: coordinates `bcftools`, `plink2`, `7z`, and SLURM array jobs across a multi-stage extract → resolve → score workflow (plus an optional surrogate-substitution step), with resource tiers scaled to cohort size.
 - **Tested**: `tests/` carries synthetic-fixture integration tests for the three pure-logic scoring/joining scripts (duplicate resolution, ancestry-score summation, and the final comparison table), runnable with base R only — see [Testing](#testing).
 
 ## Directory Structure
 
 ```text
 prs313_pipeline/
-├── reference/
-│   └── joe_topmed_lookup.tsv          # 313-variant lookup with 17 TopMed LD-proxy surrogates
-│                                      # (setup scripts generate weights and ranges files here)
+├── reference/                         # (setup scripts generate weights and ranges files here;
+│                                      # an optional, user-supplied surrogate lookup file can
+│                                      # also live here -- see "Optional: LD-Proxy Surrogates")
 ├── scripts/
 │   ├── fetch_pgs_weights.sh           # Download harmonized GRCh38 PGS000004 weights
 │   ├── build_weights_and_ranges.R     # Generate plain/surrogate weights CSVs & bcftools ranges
@@ -72,17 +72,40 @@ BASE=/path/to/prs313_pipeline
 OUT_DIR="$BASE/reference" bash "$BASE/scripts/fetch_pgs_weights.sh"
 Rscript "$BASE/scripts/build_weights_and_ranges.R" \
   --raw-pgs "$BASE/reference/PGS000004_hmPOS_GRCh38.txt.gz" \
-  --lookup "$BASE/reference/joe_topmed_lookup.tsv" \
   --out-dir "$BASE/reference"
 ```
 
-This generates three files in `reference/`:
+`fetch_pgs_weights.sh` checks the downloaded row count (314) and, from the first successful run onward, pins and verifies the file's sha256 against `reference/PGS000004_hmPOS_GRCh38.txt.gz.sha256` -- a row-count match alone wouldn't catch an upstream content change that keeps the same row count. Commit that `.sha256` file so later runs (yours or a collaborator's) detect if PGS Catalog's harmonized file for PGS000004 ever changes; re-run with `REPIN=true` only after deliberately verifying a legitimate upstream revision.
+
+This generates two files in `reference/`:
 
 | File | Description |
 | :--- | :--- |
-| `PRS313_weights_GRCh38.csv` | Plain 313-position GRCh38 weights, published frequencies, variant types, and AT/CG ambiguity flags. |
-| `PRS313_weights_with_surrogates.csv` | The 313 original rows plus 17 LD-proxy surrogate rows (from `joe_topmed_lookup.tsv`), each carrying the original locus's weight and the surrogate SNP's own alleles and allele frequency. |
-| `PRS313_ranges_with_surrogates.txt` | 330 `bcftools -R` extraction regions (exact positions for SNPs; padded `[pos - 2, pos + max_allele_len + 1]` windows for indels to accommodate VCF left-alignment differences). |
+| `PRS313_weights_GRCh38.csv` | Plain 313-position GRCh38 weights, published frequencies, and variant types. Also carries an `ambiguous_AT_CG` column flagging A/T and C/G SNPs -- **informational only, not used to filter or resolve anything in this pipeline.** Allele identity for self-imputed scoring is instead resolved unambiguously by matching VCF REF/ALT directly against `{effect_allele, other_allele}` (`resolve_duplicate_variants.R`), which works regardless of AT/CG status since there is no cross-platform strand-flip risk within one self-imputed cohort. The flag is provided for analysts who later harmonize these weights against a *different*, externally-genotyped or separately-imputed dataset, where strand ambiguity is a real concern. |
+| `PRS313_ranges_GRCh38.txt` | 313 `bcftools -R` extraction regions (exact positions for SNPs; padded `[pos - 2, pos + max_allele_len + 1]` windows for indels to accommodate VCF left-alignment differences). |
+
+### Optional: LD-Proxy Surrogates
+
+The pipeline runs end to end on the plain 313-position files above. A **surrogate lookup file** is an optional add-on for recovering positions that turn out to be genuinely missing in a given cohort, by substituting a known LD-proxy SNP (from TopMed) in place of an unobserved original position. It is **not included in this repo** -- it's an internally-curated file specific to whoever is running the pipeline, and isn't ours to redistribute. The pipeline runs fully without it; nothing defaults to it, and no fixed filename or path is assumed anywhere in the scripts.
+
+If you have (or build) your own surrogate lookup file, it's a tab-separated file with one row per original PRS313 position, with these columns:
+
+| Column | Description |
+| :--- | :--- |
+| `chr`, `pos_b38` | The original PRS313 position (GRCh38). |
+| `reference_allele`, `effect_allele` | The original position's alleles. |
+| `topmed_id` | The original position's identifier in TopMed, if present there. |
+| `topmed_surrogate` | The chosen LD-proxy surrogate's identifier, as `chr:pos:ref:alt` (GRCh38). Left blank for positions with no surrogate. |
+| `surrogate_effect_allele_freq` | The surrogate SNP's own effect-allele frequency (never the original position's). |
+
+Point `build_weights_and_ranges.R` at it with `--lookup /path/to/your_lookup.tsv` to additionally generate:
+
+| File | Description |
+| :--- | :--- |
+| `PRS313_weights_with_surrogates.csv` | The 313 original rows plus one row per usable surrogate, each carrying the original locus's weight and the surrogate SNP's own alleles and allele frequency. |
+| `PRS313_ranges_with_surrogates.txt` | `bcftools -R` extraction regions (same convention as above, extended to the surrogate positions). |
+
+Then set `WITH_SURROGATES=true` (Step 2) and `LOOKUP=/path/to/your_lookup.tsv` (Step 4) as shown below to use it for a cohort run.
 
 ## Input Conventions
 
@@ -116,9 +139,9 @@ umask 077
 printf '%s' 'ZIP_PASSWORD' > "$DIR/.helmholtz_zip_password"
 ```
 
-### Step 2: Extract PRS313 + Surrogate Positions
+### Step 2: Extract PRS313 (+ Optional Surrogate) Positions
 
-Extract the 330 target regions from each encrypted `chr_N.zip` (autosomes 1–22):
+Extract the 313 target regions from each encrypted `chr_N.zip` (autosomes 1–22):
 
 ```bash
 # Test chromosome 1 first
@@ -134,6 +157,14 @@ sbatch --array=2-22 \
 
 This writes `extract_chr{1..22}.vcf.gz` (with plain numeric chromosome names `1`–`22`) into `$DIR/extracted/`.
 
+To also extract the 17 LD-proxy surrogate positions, so that Step 4 has genotype records to pull from (requires `reference/PRS313_ranges_with_surrogates.txt` -- see [Optional: LD-Proxy Surrogates](#optional-ld-proxy-surrogates)), add `WITH_SURROGATES=true` to `--export` on both commands above:
+
+```bash
+sbatch --array=1-22 \
+  --export=ALL,BASE="$BASE",DIR="$DIR",WITH_SURROGATES=true \
+  "$BASE/scripts/run_extract.sbatch"
+```
+
 ### Step 3: Concatenate, Resolve Duplicates, and Primary Scoring
 
 Concatenate all 22 extracted chromosomes, resolve multi-record or padded-indel positions against the plain 313 weights using dosage-derived allele frequencies (`resolve_duplicate_variants.R`), and score with `plink2`:
@@ -148,12 +179,14 @@ Key outputs in `$DIR/extracted/`:
 - `unmatched_weights.csv` — weighted positions with no informative matching VCF record in this cohort.
 - `ambiguous_positions.csv` — written only if multiple informative candidates tie within 0.05 of the published frequency (the script halts with exit code 2 for manual review).
 
-### Step 4: Dynamic Surrogate Substitution and Rescoring
+### Step 4 (Optional): Dynamic Surrogate Substitution and Rescoring
 
-Apply LD-proxy surrogates conditionally for whichever positions in `$DIR/extracted/unmatched_weights.csv` have a surrogate defined in `reference/joe_topmed_lookup.tsv`, then rescore:
+Skip this step entirely if you don't have a surrogate lookup file -- the Step 3 `.sscore` is the final result. This step requires Step 2 to have been run with `WITH_SURROGATES=true` (so the 17 surrogate positions were actually extracted).
+
+Apply LD-proxy surrogates conditionally for whichever positions in `$DIR/extracted/unmatched_weights.csv` have a surrogate defined in your lookup file, then rescore:
 
 ```bash
-sbatch --export=ALL,BASE="$BASE",DIR="$DIR" \
+sbatch --export=ALL,BASE="$BASE",DIR="$DIR",LOOKUP="/path/to/your_lookup.tsv" \
   "$BASE/scripts/run_add_surrogates.sbatch"
 ```
 
@@ -195,10 +228,10 @@ For comparing PRS313 against ancestry-matched genome-wide PGS Catalog scores (se
      --chroms 1-22 \
      --out "$DIR/ancestry_group_scores.csv"
    ```
-3. **Build the comparison table** (joins PRS313 and ancestry-specific scores, computing within-ancestry z-scores using population standard deviation):
+3. **Build the comparison table** (joins PRS313 and ancestry-specific scores, computing within-ancestry z-scores using population standard deviation). Pass whichever `.sscore` is final for this cohort -- `prs313_final_scores_with_surrogates.sscore` if Step 4 was run, otherwise `prs313_self_imputed_scores.sscore` from Step 3:
    ```bash
    Rscript "$BASE/scripts/build_comparison_table.R" \
-     --prs313 "$DIR/extracted/prs313_final_scores_with_surrogates.sscore" \
+     --prs313 "$DIR/extracted/prs313_self_imputed_scores.sscore" \
      --group "Asian:$DIR/asian_scores.csv:PGS005349" \
      --group "Black:$DIR/black_scores.csv:PGS005379" \
      --metadata "/path/to/sample_metadata.csv" \

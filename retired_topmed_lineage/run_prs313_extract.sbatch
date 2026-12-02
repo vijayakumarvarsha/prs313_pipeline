@@ -6,11 +6,14 @@
 #   - starts in your HOME (visible everywhere) and writes its logs there,
 #   - then checks for /rds itself and STOPS with a clear message in the log if this node cannot see it.
 #
-# Submit from your HOME folder, pinned to a node you have shown can see /rds:
+# Submit from your HOME folder, pinned to a node you have shown can see /rds. No --chdir/
+# --output/--error is set here (SBATCH directives can't read shell variables, so a path
+# can't be parameterized there) -- submitting from ~ means SLURM's own defaults (submission
+# directory, slurm-%j.out there) already satisfy "starts in HOME and writes logs there":
 #   cd ~
-#   sbatch -w erc-hpc-comp005 --export=ALL,KEEP=test_patient.txt,TMPDIR=/rds/prj/ccc_confluence/varsha_analysis/scratch,OUT=/rds/prj/ccc_confluence/varsha_analysis/out_one /rds/prj/ccc_confluence/varsha_analysis/run_prs313_extract.sbatch
+#   sbatch -w <node-name> --export=ALL,PROJ=<your-rds-project-path>,KEEP=test_patient.txt,TMPDIR=<your-rds-project-path>/scratch,OUT=<your-rds-project-path>/out_one <your-rds-project-path>/run_prs313_extract.sbatch
 #
-# Look at the log:   tail -n 20 ~/prs313_extract_<jobnumber>.out      (replace <jobnumber> with the number)
+# Look at the log:   tail -n 20 ~/slurm-<jobnumber>.out      (replace <jobnumber> with the number)
 # Resume after any stop: submit the same command again; finished chunks are skipped.
 
 #SBATCH --job-name=prs313_extract
@@ -20,14 +23,11 @@
 #SBATCH --cpus-per-task=2
 #SBATCH --mem=8G
 #SBATCH --time=12:00:00
-#SBATCH --chdir=/users/k26145364
-#SBATCH --output=/users/k26145364/prs313_extract_%j.out
-#SBATCH --error=/users/k26145364/prs313_extract_%j.err
 
 echo "job started: $(date)"
 echo "host: $(hostname)"
 
-PROJ=/rds/prj/ccc_confluence/varsha_analysis
+PROJ=${PROJ:?set PROJ to your rds project path, e.g. /rds/prj/<your-project-code>/<your-analysis-dir>}
 
 # 1. can this node see the project storage at all?
 if [[ ! -d "$PROJ" ]]; then

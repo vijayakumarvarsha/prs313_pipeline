@@ -8,12 +8,14 @@
 #
 # Resolution rules per weighted (chr, pos):
 #   1. Keep only VCF records whose {REF, ALT} set equals {effect_allele, other_allele}.
-#   2. Drop uninformative records (missing DS or monomorphic: AF <= 0.001 or AF >= 0.999),
-#      computing AF directly from FORMAT:DS across samples.
+#   2. Drop uninformative records (missing DS or monomorphic: AF <= MONOMORPHIC_AF_CUTOFF or
+#      AF >= 1 - MONOMORPHIC_AF_CUTOFF, see constant below), computing AF directly from
+#      FORMAT:DS across samples.
 #   3. If 1 candidate remains, keep it.
 #   4. If >1 candidates remain, choose the one whose observed effect-allele frequency is
-#      closest to published_effect_allele_freq, provided it beats the runner-up by > 0.05
-#      absolute; otherwise flag as ambiguous and stop with exit status 2.
+#      closest to published_effect_allele_freq, provided it beats the runner-up by more than
+#      TIE_MARGIN absolute (see constant below); otherwise flag as ambiguous and stop with
+#      exit status 2.
 #   5. If 0 candidates remain, record the position in --unmatched-out.
 #
 # Usage:
@@ -26,6 +28,21 @@
 #     --ambiguous-out ambiguous_positions.csv
 
 options(scipen = 999)
+
+# Below this observed dosage-derived allele frequency, a record is treated as effectively
+# monomorphic (same threshold on both tails: AF <= this or AF >= 1 - this). This is an
+# engineering choice, not a statistically derived one: dosage noise right at 0 or 1 can
+# otherwise look like a spurious "candidate" record for a position that's actually invariant
+# in this cohort, which would wrongly count as informative.
+MONOMORPHIC_AF_CUTOFF <- 0.001
+
+# When multiple informative candidates remain for one weighted position, the one closest to
+# the published effect-allele frequency is kept only if it beats the runner-up by more than
+# this absolute margin; otherwise neither is trusted and the position is flagged ambiguous
+# for manual review (see Resolution rule 4 above). This is a deliberately wide,
+# conservative margin chosen to fail safe (favoring a human check over a silent guess) --
+# it has not been tuned against this cohort's actual allele-frequency distribution.
+TIE_MARGIN <- 0.05
 
 parse_args <- function(args) {
   opts <- list(
@@ -106,6 +123,19 @@ main <- function() {
     comment.char = ""
   )
 
+  pub_freq_all <- suppressWarnings(as.numeric(weights$published_effect_allele_freq))
+  bad <- which(is.na(pub_freq_all))
+  if (length(bad) > 0L) {
+    stop(
+      sprintf(
+        "STOP: published_effect_allele_freq is missing or non-numeric for %d weight row(s) (e.g. row %d: chr=%s pos=%s, value='%s') -- fix %s before proceeding, do not let this silently become NA",
+        length(bad), bad[1L], weights$chr[bad[1L]], weights$pos[bad[1L]],
+        weights$published_effect_allele_freq[bad[1L]], opts$weights
+      ),
+      call. = FALSE
+    )
+  }
+
   lines <- readLines(opts$vcf_tsv, warn = FALSE)
   lines <- lines[nzchar(trimws(lines))]
 
@@ -144,7 +174,7 @@ main <- function() {
     pos <- w$pos
     effect <- w$effect_allele
     other <- w$other_allele
-    pub_freq <- as.numeric(w$published_effect_allele_freq)
+    pub_freq <- pub_freq_all[i]
     key <- paste(chrom, pos, sep = ":")
 
     cands <- records[[key]]
@@ -160,7 +190,7 @@ main <- function() {
     informative <- list()
     for (c in allele_matched) {
       af <- alt_freq_from_ds(c$fmt, c$sample_cols)
-      if (is.na(af) || af <= 0.001 || af >= 0.999) next
+      if (is.na(af) || af <= MONOMORPHIC_AF_CUTOFF || af >= 1 - MONOMORPHIC_AF_CUTOFF) next
       obs_effect_freq <- if (c$alt == effect) af else (1 - af)
       informative[[length(informative) + 1L]] <- list(
         ref = c$ref,
@@ -188,7 +218,7 @@ main <- function() {
     diffs <- vapply(informative, function(x) abs(x$obs_effect_freq - pub_freq), numeric(1L))
     ord <- order(diffs)
     best <- informative[[ord[1L]]]
-    if (diffs[ord[1L]] + 0.05 < diffs[ord[2L]]) {
+    if (diffs[ord[1L]] + TIE_MARGIN < diffs[ord[2L]]) {
       kept_lines <- c(kept_lines, sprintf("%s\t%s\t%s\t%s", out_chrom, pos, best$ref, best$alt))
     } else {
       cand_str <- paste(

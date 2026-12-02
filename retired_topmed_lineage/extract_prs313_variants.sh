@@ -27,7 +27,7 @@
 set -uo pipefail
 umask 077   # files you create are readable only by you (individual-level data)
 
-ZIP=${ZIP:-/rds/prj/ccc_confluence/icicle_gsa_imp.zip}
+ZIP=${ZIP:?set ZIP to the path of icicle_gsa_imp.zip (e.g. /rds/prj/<your-project-code>/icicle_gsa_imp.zip)}
 RANGES=${RANGES:-PRS313_GRCh38_ranges_bed1.txt}      # chr, start, end (1-based)
 KEEP=${KEEP:-}
 CHUNK=${CHUNK:-}

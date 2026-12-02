@@ -11,9 +11,9 @@
 #               rejected loudly below -- this pipeline standardizes on the single-column
 #               doubled-ID form because that's the actual VCF sample-name convention.
 #   SRC_DIR     directory containing <name>_chr{1..22,X}.vcf.gz(.tbi) -- the combined
-#               source genotype VCFs (small reference copies live in this Mac's
-#               dry_lab/glacier_icicle_geno_vcfs/; the real HPC run reads its own staged
-#               copy under scratch, not this reference copy)
+#               source genotype VCFs. For local/interactive testing this can point at a
+#               small reference copy; a real HPC run should point at its own staged copy
+#               under scratch, not a local reference copy.
 #   OUT_DIR     directory to write the subsetted per-chromosome VCFs to
 #   SRC_PREFIX  (optional) basename prefix of the source files before "_chr<N>.vcf.gz",
 #               e.g. "glacier_icicle_gsa" for glacier_icicle_gsa_chr1.vcf.gz (default)
