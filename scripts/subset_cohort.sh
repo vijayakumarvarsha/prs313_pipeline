@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Step 0: subset a per-chromosome source VCF directory (the combined
-# glacier_icicle_gsa_chr{1-22,X}.vcf.gz set) down to one cohort's samples, by keep-list,
+# Step 0: subset a per-chromosome source VCF directory (a combined
+# <prefix>_chr{1-22,X}.vcf.gz set) down to one cohort's samples, by keep-list,
 # per chromosome. Run this BEFORE submitting to the Helmholtz imputation server -- the
 # server should only ever see the samples you actually want imputed/scored.
 #
@@ -16,12 +16,12 @@
 #               under scratch, not a local reference copy.
 #   OUT_DIR     directory to write the subsetted per-chromosome VCFs to
 #   SRC_PREFIX  (optional) basename prefix of the source files before "_chr<N>.vcf.gz",
-#               e.g. "glacier_icicle_gsa" for glacier_icicle_gsa_chr1.vcf.gz (default)
+#               e.g. "cohort_gsa" for cohort_gsa_chr1.vcf.gz (default)
 #
 # Usage:
-#   KEEP_LIST=reference/keep_lists/icicle_full.keep \
-#   SRC_DIR=/scratch/.../glacier_icicle_geno_vcfs \
-#   OUT_DIR=/scratch/.../icicle_full_cohort_only \
+#   KEEP_LIST=reference/keep_lists/my_cohort.keep \
+#   SRC_DIR=/scratch/.../combined_geno_vcfs \
+#   OUT_DIR=/scratch/.../my_cohort_only \
 #   bash scripts/subset_cohort.sh
 
 set -euo pipefail
@@ -29,7 +29,7 @@ set -euo pipefail
 KEEP_LIST=${KEEP_LIST:?set KEEP_LIST to a canonical single-column doubled-ID keep-list}
 SRC_DIR=${SRC_DIR:?set SRC_DIR to the combined source VCF directory}
 OUT_DIR=${OUT_DIR:?set OUT_DIR to the output directory for the cohort subsetted VCFs}
-SRC_PREFIX=${SRC_PREFIX:-glacier_icicle_gsa}
+SRC_PREFIX=${SRC_PREFIX:-cohort_gsa}
 
 command -v bcftools >/dev/null || { echo "STOP: bcftools not found. module load bcftools first"; exit 1; }
 command -v tabix    >/dev/null || { echo "STOP: tabix not found. module load htslib (or bcftools's bundled tabix) first"; exit 1; }

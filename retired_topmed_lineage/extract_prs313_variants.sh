@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Pull the 313 PRS313 positions for the people in a keep list out of icicle_gsa_imp.zip,
-# one chunk at a time.
+# Pull the 313 PRS313 positions for the people in a keep list out of a TopMed-imputed
+# cohort zip, one chunk at a time.
 #
 # Why one chunk at a time: the zip holds 229 BGEN chunks (62.5 GB unzipped). Only one chunk
 # (a few hundred MB) is on disk at any moment; the output is one small VCF per chunk.
@@ -10,7 +10,7 @@
 #
 # Settings (all environment variables, all optional except KEEP in practice):
 #   KEEP=keep303.txt      people to keep (one "FID IID" per line, same IDs as the .sample file)
-#   CHUNK=<name>          only this chunk, e.g. CHUNK=icicle_gsa_topmed_chr1_5 (use for the test)
+#   CHUNK=<name>          only this chunk, e.g. CHUNK=cohort_gsa_topmed_chr1_5 (use for the test)
 #   OUT=<folder>          output folder. Default: a new dated folder. Re-use a folder to RESUME.
 #   ZIP, RANGES, TMPDIR   input zip, interval file, scratch folder
 #   PLINK_MEM=<MiB>       optional: cap PLINK's workspace (adds --memory). Check the log says "reserving N MiB".
@@ -18,7 +18,7 @@
 #                         positions" (that is fine). Check the real wording on a known-empty chunk.
 #
 # Examples:
-#   CHUNK=icicle_gsa_topmed_chr1_5 KEEP=keep303.txt bash extract_prs313_variants.sh   # test
+#   CHUNK=cohort_gsa_topmed_chr1_5 KEEP=keep303.txt bash extract_prs313_variants.sh   # test
 #   KEEP=keep303.txt bash extract_prs313_variants.sh                                   # all
 #
 # Exit code: 0 = every chunk was ok or legitimately empty. 2 = at least one chunk FAILED
@@ -27,7 +27,7 @@
 set -uo pipefail
 umask 077   # files you create are readable only by you (individual-level data)
 
-ZIP=${ZIP:?set ZIP to the path of icicle_gsa_imp.zip (e.g. /rds/prj/<your-project-code>/icicle_gsa_imp.zip)}
+ZIP=${ZIP:?set ZIP to the path of your cohort's TopMed-imputed zip (e.g. /rds/prj/<your-project-code>/cohort_gsa_imp.zip)}
 RANGES=${RANGES:-PRS313_GRCh38_ranges_bed1.txt}      # chr, start, end (1-based)
 KEEP=${KEEP:-}
 CHUNK=${CHUNK:-}

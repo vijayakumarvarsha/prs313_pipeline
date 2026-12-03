@@ -33,13 +33,8 @@ prs313_pipeline/
 │   ├── score_ancestry_wide_chr.sh     # Score one chromosome for a genome-wide ancestry PGS
 │   ├── sum_ancestry_scores.R          # Sum per-chromosome ancestry PGS outputs
 │   └── build_comparison_table.R       # Join and within-ancestry z-score PRS313 vs ancestry PGS
-├── results/
-│   ├── icicle_full_cohort_prs313.sscore   # Full ICICLE cohort PRS313 scores (3,126 samples)
-│   ├── glacier_full_cohort_prs313.sscore  # Full GLACIER cohort PRS313 scores (4,525 samples)
-│   └── icicle_asian_black_prs313.sscore   # ICICLE Asian & Black subset scores (116 samples)
+├── results/                            # Per-cohort PRS313 .sscore outputs (gitignored, not published)
 ├── reports/
-│   ├── PRS313_project_summary.pdf
-│   ├── PRS313_reconstruction_report.pdf
 │   └── ancestry_specific_pgs_sources.md   # Documentation for PGS005349 (Asian) & PGS005379 (African)
 ├── retired_topmed_lineage/                # Archived TopMed BGEN extraction scripts (not active)
 ├── tests/                                 # Synthetic-fixture tests for the pure-logic R scripts
@@ -75,7 +70,7 @@ Rscript "$BASE/scripts/build_weights_and_ranges.R" \
   --out-dir "$BASE/reference"
 ```
 
-`fetch_pgs_weights.sh` checks the downloaded row count (314) and, from the first successful run onward, pins and verifies the file's sha256 against `reference/PGS000004_hmPOS_GRCh38.txt.gz.sha256` -- a row-count match alone wouldn't catch an upstream content change that keeps the same row count. Commit that `.sha256` file so later runs (yours or a collaborator's) detect if PGS Catalog's harmonized file for PGS000004 ever changes; re-run with `REPIN=true` only after deliberately verifying a legitimate upstream revision.
+`fetch_pgs_weights.sh` checks the downloaded row count (314) and, from the first successful run onward, pins and verifies the file's sha256 against `reference/PGS000004_hmPOS_GRCh38.txt.gz.sha256` -- a row-count match alone wouldn't catch an upstream content change that keeps the same row count. Commit that `.sha256` file so later runs detect if PGS Catalog's harmonized file for PGS000004 ever changes; re-run with `REPIN=true` only after deliberately verifying a legitimate upstream revision.
 
 This generates two files in `reference/`:
 
@@ -86,7 +81,7 @@ This generates two files in `reference/`:
 
 ### Optional: LD-Proxy Surrogates
 
-The pipeline runs end to end on the plain 313-position files above. A **surrogate lookup file** is an optional add-on for recovering positions that turn out to be genuinely missing in a given cohort, by substituting a known LD-proxy SNP (from TopMed) in place of an unobserved original position. It is **not included in this repo** -- it's an internally-curated file specific to whoever is running the pipeline, and isn't ours to redistribute. The pipeline runs fully without it; nothing defaults to it, and no fixed filename or path is assumed anywhere in the scripts.
+The pipeline runs end to end on the plain 313-position files above. A **surrogate lookup file** is an optional add-on for recovering positions that turn out to be genuinely missing in a given cohort, by substituting a known LD-proxy SNP (from TopMed) in place of an unobserved original position. The pipeline runs fully without it; nothing defaults to it, and no fixed filename or path is assumed anywhere in the scripts.
 
 If you have (or build) your own surrogate lookup file, it's a tab-separated file with one row per original PRS313 position, with these columns:
 
@@ -128,7 +123,7 @@ OUT_DIR="/path/to/cohort_subset_vcfs" \
   bash "$BASE/scripts/subset_cohort.sh"
 ```
 
-Set `SRC_PREFIX` if the source VCF filenames do not start with `glacier_icicle_gsa`.
+Set `SRC_PREFIX` to match your source VCF filename convention (default: `cohort_gsa`).
 
 ### Step 1: 1000G Phase 3 v5 Imputation (Helmholtz Server)
 
